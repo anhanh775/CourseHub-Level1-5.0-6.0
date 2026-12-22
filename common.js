@@ -8,6 +8,7 @@ const L = (t)=>({t,u:""});
 const SECTIONS = [
   {k:"coursebook",t:"Coursebook",d:"Bài tập luyện skill làm trên lớp.",items:[L("Mở coursebook (PDF)")]},
   {k:"vocab",t:"Từ vựng & bài tập ở nhà",d:"Học trước khi đến lớp.",items:[L("Danh sách và bài tập từ vựng (PDF)"),L("Danh sách và bài tập từ vựng (làm online)")]},
+  {k:"speaking",t:"Speaking",d:"Luyện nói Part 1, 2, 3 theo chủ đề của unit. Không cần mật khẩu.",items:[L("Luyện Speaking")]},
   {k:"practice",t:"Luyện thêm Reading & Listening",d:"Bài tập làm thêm ngoài giờ học.",groups:true,items:[]},
   {k:"audio",t:"Transcripts & Audio",d:"Dùng để đối chiếu sau khi làm bài Listening.",items:[],player:true},
   {k:"keys",t:"Đáp án",d:"Chỉ xem sau khi đã làm xong bài.",items:[],keys:true},
