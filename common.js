@@ -6,90 +6,18 @@ const PAGES={}, LINKS={}, ITEMS={}, WRITING={}, TRANS={}, KEYS={}, SAMPLES={}, W
 // Mỗi mục: t = tên nút, u = link. Có thể thêm/bớt nút trong từng nhóm.
 const L = (t)=>({t,u:""});
 const SECTIONS = [
-  {k:"coursebook",t:"Coursebook",d:"Bài tập luyện skill làm trên lớp.",items:[L("Mở coursebook (PDF)")]},
-  {k:"vocab",t:"Từ vựng & bài tập ở nhà",d:"Học trước khi đến lớp.",items:[L("Danh sách và bài tập từ vựng (PDF)"),L("Danh sách và bài tập từ vựng (làm online)")]},
-  {k:"speaking",t:"Speaking",d:"Luyện nói Part 1, 2, 3 theo chủ đề của unit. Không cần mật khẩu.",items:[L("Luyện Speaking")]},
+  {k:"vocab",t:"Bài tập từ vựng",d:"Học trước khi đến lớp.",items:[L("Làm bài từ vựng online")],li:1},
   {k:"practice",t:"Luyện thêm Reading & Listening",d:"Bài tập làm thêm ngoài giờ học.",groups:true,items:[]},
   {k:"audio",t:"Transcripts & Audio",d:"Dùng để đối chiếu sau khi làm bài Listening.",items:[],player:true},
   {k:"keys",t:"Đáp án",d:"Chỉ xem sau khi đã làm xong bài.",items:[],keys:true},
-  {k:"writing",t:"Writing trong tuần",d:"Bài làm của các bạn và bài đã sửa.",items:[L("Bài làm"),L("Bài sửa")]}
 ];
 // ====== HẾT PHẦN CHỈNH SỬA ======
 
 const $ = id => document.getElementById(id);
-/* ===== Khóa bằng mật khẩu: đáp án, transcript, đáp án Writing được mã hóa AES-GCM trong file unitN.html và thư mục enc/. Mật khẩu đúng mới giải mã được. ===== */
-const LKI='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-const lockBox=(what)=>`<div class="lockbox" data-lk><span class="lki">${LKI}</span><div class="lkt"><b>Cần mật khẩu để xem ${what}</b><small>Nhập mật khẩu do giáo viên cung cấp.</small></div><div class="lkf"><input type="password" class="lkp" placeholder="Mật khẩu" autocomplete="current-password" aria-label="Mật khẩu"><button type="button" class="btn" data-lk-go>Mở khóa</button></div><p class="lkerr" role="alert" hidden></p></div>`;
-const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const b64e=u=>btoa(String.fromCharCode(...u));
-let LK=null, LKBUSY=false;
-const hasSub=()=>!!(window.crypto&&crypto.subtle);
-async function lkDecrypt(key,buf){ const u=new Uint8Array(buf); return crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},key,u.slice(12)); }
-async function lkVerify(key){ try{ await lkDecrypt(key,b64d(LOCK.chk)); return true; }catch(e){ return false; } }
-async function lkFromPw(pw){
-  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
-  return crypto.subtle.deriveKey({name:"PBKDF2",salt:b64d(LOCK.salt),iterations:LOCK.iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},true,["decrypt"]);
-}
-function applyPayload(U,P){
-  const n=U.n; U.enc=null;
-  if(P.keys) KEYS[n]=P.keys;
-  if(P.wkey) WKEY[n]=P.wkey;
-  if(P.wpdf) WPDF[n]=P.wpdf;
-  (U.audio||[]).forEach(a=>{ const t=(P.tr||{})[a.id]; if(t) Object.assign(a,t); });
-}
-async function lkUnlockUnit(){
-  const U=window.UNIT; if(!U||!U.enc||!LK) return;
-  const buf=await lkDecrypt(LK,b64d(U.enc));
-  applyPayload(U,JSON.parse(new TextDecoder().decode(buf)));
-}
-async function lkImages(){
-  const els=[...document.querySelectorAll("img[data-enc]")];
-  await Promise.all(els.map(async im=>{
-    try{
-      const p=im.dataset.enc; const r=await fetch("enc/"+p+".enc"); if(!r.ok) throw 0;
-      const buf=await lkDecrypt(LK,await r.arrayBuffer());
-      const type=/\.png$/i.test(p)?"image/png":"image/jpeg";
-      im.src=URL.createObjectURL(new Blob([buf],{type})); im.removeAttribute("data-enc"); im.classList.add("ld");
-    }catch(e){ im.alt="Không tải được ảnh"; }
-  }));
-}
-function lkSaveKey(){ try{ crypto.subtle.exportKey("raw",LK).then(k=>sessionStorage.setItem("ch_k",b64e(new Uint8Array(k)))); }catch(e){} }
-async function lkRestore(){
-  let k=null; try{ k=sessionStorage.getItem("ch_k"); }catch(e){}
-  if(!k||!hasSub()) return false;
-  try{
-    const key=await crypto.subtle.importKey("raw",b64d(k),"AES-GCM",true,["decrypt"]);
-    if(await lkVerify(key)){ LK=key; return true; }
-  }catch(e){}
-  try{ sessionStorage.removeItem("ch_k"); }catch(e){}
-  return false;
-}
-function lkAfter(){
-  show(CUR); lkImages();
-  let f=$("footLk"); if(!f){ f=document.createElement("p"); f.className="foot"; f.id="footLk"; f.innerHTML='<button type="button" id="relock">Khóa lại đáp án</button>'; document.querySelector(".wrap").appendChild(f); }
-  f.hidden=!LK;
-}
-async function lkSubmit(box){
-  if(LKBUSY) return; const err=box.querySelector(".lkerr"), inp=box.querySelector(".lkp"), go=box.querySelector("[data-lk-go]");
-  const pw=inp.value; err.hidden=true; if(!pw){ err.textContent="Bạn chưa nhập mật khẩu."; err.hidden=false; return; }
-  if(!hasSub()){ err.textContent="Trình duyệt này không hỗ trợ giải mã. Hãy mở trang bằng https hoặc dùng Chrome/Safari bản mới."; err.hidden=false; return; }
-  LKBUSY=true; go.disabled=true; go.textContent="Đang kiểm tra…";
-  try{
-    const key=await lkFromPw(pw);
-    if(!(await lkVerify(key))){ err.textContent="Mật khẩu chưa đúng. Bạn thử lại nhé."; err.hidden=false; inp.select(); }
-    else{ LK=key; lkSaveKey(); await lkUnlockUnit(); lkAfter(); return; }
-  }catch(e){ err.textContent="Có lỗi khi giải mã. Bạn tải lại trang rồi thử lại."; err.hidden=false; }
-  finally{ LKBUSY=false; if(go.isConnected){ go.disabled=false; go.textContent="Mở khóa"; } }
-}
-document.addEventListener("click",e=>{
-  const g=e.target.closest("[data-lk-go]"); if(g){ lkSubmit(g.closest("[data-lk]")); return; }
-  if(e.target.id==="relock"){ try{ sessionStorage.removeItem("ch_k"); }catch(x){} location.reload(); }
-});
-document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.classList&&e.target.classList.contains("lkp")){ e.preventDefault(); lkSubmit(e.target.closest("[data-lk]")); } });
-
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const url = (n,k,i,d) => ((LINKS[n]||{})[k]||[])[i] || d || "";
 const btn = (href,label) => href ? `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${label}</a>` : `<span class="btn off">${label} (sắp cập nhật)</span>`;
+
 
 $("nav").innerHTML = `<button data-u="0"><b>Trang chủ</b><small>Tổng quan khóa học</small></button>` +
   UNITS.map(u=>`<button data-u="${u.n}"><b>Unit ${u.n}</b><small>${esc(u.name)}</small></button>`).join("");
@@ -101,7 +29,7 @@ function tags(u){
   return t.length ? `<div class="tags">${t.join("")}</div>` : `<p class="sub">Dạng bài Listening và Reading sẽ được cập nhật.</p>`;
 }
 function renderHome(){
-  $("main").innerHTML = `<div class="card"><h2>Chọn unit để vào học</h2><p class="sub">Mỗi unit có coursebook, từ vựng, bài luyện thêm, audio, đáp án và bài Writing.</p>
+  $("main").innerHTML = `<div class="card"><h2>Chọn unit để vào học</h2><p class="sub">Mỗi unit có từ vựng, bài luyện thêm, audio, đáp án và Writing.</p>
   <div class="units">${UNITS.map(u=>`<button data-u="${u.n}"><b>Unit ${u.n}</b><br><span class="desc">${esc(u.name)}</span></button>`).join("")}</div></div>`;
 }
 const WCRIT=[["tr","Task Response"],["cc","Coherence &amp; Cohesion"],["lr","Lexical Resource"],["gra","Grammatical Range &amp; Accuracy"]];
@@ -138,49 +66,37 @@ function writingHtml(u){
 }
 document.addEventListener("click",e=>{const b=e.target.closest(".cb");if(!b)return;const w=b.closest(".wbody"),on=b.getAttribute("aria-expanded")!=="true";w.querySelectorAll(".cb").forEach(x=>x.setAttribute("aria-expanded","false"));w.querySelectorAll(".cp").forEach(p=>p.hidden=true);if(on){b.setAttribute("aria-expanded","true");w.querySelector('.cp[data-k="'+b.dataset.k+'"]').hidden=false;}});
 
-/* ===== Sample Writing: bài mẫu có phân tích. Trong chuỗi t, phần {trong ngoặc nhọn} là mẫu câu (template). ===== */
+/* ===== Sample Writing: bài mẫu có đánh dấu. Trong chuỗi t, phần {trong ngoặc nhọn} là mẫu câu (template). ===== */
 const SWK={para:"Paraphrase",ov:"Overview",det:"Chi tiết",bg:"Câu dẫn",thesis:"Thesis",outline:"Outline",topic:"Topic sentence",idea1:"Idea 1",exp1:"Explain",ex1:"Example",idea2:"Idea 2",exp2:"Explain",ex2:"Example",idea3:"Idea 3",exp3:"Explain",ex3:"Example",res:"Mini-conclusion",sum:"Summary"};
-const swParts=t=>String(t).split(/(\{[^}]*\})/).filter(x=>x!=="").map(x=>x[0]==="{"?`<span class="sp-t">${esc(x.slice(1,-1))}</span>`:esc(x)).join("");
-const swWc=t=>String(t).replace(/[{}]/g,"").trim().split(/\s+/).filter(Boolean).length;
-const swHead=h=>{const [a,...r]=String(h).split(/\s+[—–]\s+/);return {main:a,sub:r.join(" — ")};};
-const swShort=h=>swHead(h).main.replace(/^Body Paragraph/,"Body");
-const swRow=s=>`<div class="sp-r sp-k-${esc(s.k)}${/^(exp|ex)\d$/.test(s.k)?" sp-s":""}${/^idea\d$/.test(s.k)?" sp-m":""}"><i class="sp-lb">${SWK[s.k]||""}</i><p>${swParts(s.t)}</p></div>`;
+const swParts=t=>String(t).split(/(\{[^}]*\})/).filter(x=>x!=="").map(x=>x[0]==="{"?`<span class="tpl">${esc(x.slice(1,-1))}</span>`:esc(x)).join("");
+const swRow=s=>`<div class="sxr ss ss-${esc(s.k)}${/^(exp|ex)\d$/.test(s.k)?" sxsub":""}"><div class="sxl"><i class="lb">${SWK[s.k]||""}</i></div><div class="sxt">${swParts(s.t)}</div></div>`;
 function swMap(p){
   let out="",i=0;const S=p.s;
   while(i<S.length){
     const m=/^(idea|exp|ex)(\d)$/.exec(S[i].k);
     if(m){const num=m[2];let g="";while(i<S.length){const q=/^(idea|exp|ex)(\d)$/.exec(S[i].k);if(!q||q[2]!==num)break;g+=swRow(S[i]);i++;}
-      out+=`<div class="sp-g">${g}</div>`;}
+      out+=`<div class="sxg sxg${num}">${g}</div>`;}
     else{out+=swRow(S[i]);i++;}
   }
   return out;
 }
-function swHtml(w,idx){
-  const tot=w.paras.reduce((a,p)=>a+p.s.reduce((b,s)=>b+swWc(s.t),0),0);
-  const body=`<div class="sw" data-view="map">${w.fold?"":`<h4 class="sp-title">${esc(w.type)}</h4>`}
-    <div class="sp-task${w.img?" has-img":""}"><div class="sp-q"><span class="sp-cap">Đề bài</span><p>${esc(w.question)}</p></div>${w.img?`<img class="swimg" src="${esc(w.img)}" alt="${esc(w.alt||w.type)}" loading="lazy">`:""}</div>
-    ${w.note?`<p class="sp-note"><b>Cách đọc bài mẫu.</b> ${esc(w.note).replace(/(Phần )?[Gg]ạch chân đậm/,"Phần tô vàng")}</p>`:""}
-    <div class="sp-bar"><div class="sp-seg"><button type="button" class="sp-v on" data-v="map" aria-pressed="true">Phân tích cấu trúc</button><button type="button" class="sp-v" data-v="flow" aria-pressed="false">Đọc liền mạch</button></div>
-      <label class="sp-sw"><input type="checkbox" data-sw="tpl" checked><span class="sp-tg"></span>Tô sáng mẫu câu</label><label class="sp-sw sp-fnl"><input type="checkbox" data-sw="fn" checked><span class="sp-tg"></span>Hiện nhãn</label><span class="sp-wc">${tot} từ · ${w.paras.length} đoạn</span></div>
-    <div class="sp-nav" role="navigation" aria-label="Nhảy đến đoạn">${w.paras.map((p,i)=>`<button type="button" data-go="${i}">${esc(swShort(p.h))}</button>`).join("")}</div>
-    <div class="sp-view sp-map">${w.paras.map((p,i)=>{const h=swHead(p.h);return `<section class="sp-p" data-p="${i}"><header><span class="sp-n">${i+1}</span><div><b>${esc(h.main)}</b>${h.sub?`<small>${esc(h.sub)}</small>`:""}</div><span class="sp-pw">${p.s.reduce((a,s)=>a+swWc(s.t),0)} từ</span></header><div class="sp-pb">${swMap(p)}</div></section>`}).join("")}</div>
-    <div class="sp-view sp-flow">${w.paras.map((p,i)=>{const h=swHead(p.h);return `<div class="sp-fh" data-p="${i}">${esc(h.main)}${h.sub?` · ${esc(h.sub)}`:""}</div><p class="sp-fp">${p.s.map(s=>swParts(s.t)).join(" ")}</p>`}).join("")}</div>
-    ${w.tpl?`<details class="sp-tpl"${w.fold?"":" open"}><summary>${esc(w.tplTitle||"Mẫu câu dễ dùng")}<small>Bấm vào mẫu câu để chép</small></summary><div class="sp-cards">${w.tpl.map(r=>`<button type="button" class="sp-card" data-copy="${esc(r[0])}"><span class="sp-t">${esc(r[0])}</span><small>${esc(r[1])}</small><em>Đã chép</em></button>`).join("")}</div></details>`:""}</div>`;
-  return w.fold?`<details class="swd"><summary><span class="sp-st">${esc(w.type)}</span>${w.tag?`<span class="swtag">${esc(w.tag)}</span>`:""}</summary>${body}</details>`:body;
+function swHtml(w){
+  const body=`<div class="sw" data-view="map">${w.fold?"":`<h4>${esc(w.type)}</h4>`}
+    ${w.fold?"":`<div class="swq"><b>Question:</b> ${esc(w.question)}</div>`}
+    ${w.img?`<img class="swimg" src="${esc(w.img)}" alt="${esc(w.alt||w.type)}" loading="lazy">`:""}${w.note?`<p class="swnote">${esc(w.note)}</p>`:""}
+    <div class="sxbar"><div class="sxseg" role="tablist"><button class="sxv on" data-v="map">Phân tích cấu trúc</button><button class="sxv" data-v="flow">Đọc liền mạch</button></div>
+      <label class="sxck"><input type="checkbox" data-sw="tpl" checked> Gạch chân mẫu câu</label></div>
+    <div class="sxmap">${w.paras.map(p=>`<section class="sxp"><div class="sxh">${esc(p.h)}</div>${swMap(p)}</section>`).join("")}</div>
+    <div class="sxflow">${w.paras.map(p=>`<div class="swh">${esc(p.h)}</div><p class="swp">${p.s.map(s=>swParts(s.t)).join(" ")}</p>`).join("")}</div>
+    ${w.tpl?`<details class="sxtpl"${w.fold?"":" open"}><summary>${esc(w.tplTitle||"Mẫu câu dễ dùng")}</summary><table class="swt"><tbody>${w.tpl.map(r=>`<tr><td><span class="tpl">${esc(r[0])}</span></td><td>${esc(r[1])}</td></tr>`).join("")}</tbody></table></details>`:""}</div>`;
+  return w.fold?`<details class="swd"><summary>${esc(w.question||w.type)}${w.tag?`<span class="swtag">${esc(w.tag)}</span>`:""}<small class="swtype">${esc(w.type)}</small></summary>${body}</details>`:body;
 }
 function sampleCard(u){
   const S=SAMPLES[u.n];
-  return `<div class="card" id="sample"><h3>Sample Writing</h3><p class="desc">Bài viết mẫu có phân tích cấu trúc và mẫu câu để học theo.${S&&S.some(w=>w.fold)?" Bấm vào từng bài để xem.":""}</p>${S?S.map(swHtml).join(""):`<p class="desc">Sắp cập nhật</p>`}</div>`;
+  return `<div class="card" id="sample"><h3>Sample Writing</h3><p class="desc">Bài viết mẫu kèm phân tích cấu trúc và mẫu câu để học theo.${S&&S.some(w=>w.fold)?" Bấm vào từng bài để xem.":""}</p>${S?S.map(w=>swHtml({...w,fold:true})).join(""):`<p class="desc">Sắp cập nhật</p>`}</div>`;
 }
 document.addEventListener("change",e=>{const i=e.target.closest("input[data-sw]");if(i)i.closest(".sw").classList.toggle("no"+i.dataset.sw,!i.checked);});
-document.addEventListener("click",e=>{
-  const v=e.target.closest(".sp-v");
-  if(v){const w=v.closest(".sw");w.dataset.view=v.dataset.v;w.querySelectorAll(".sp-v").forEach(x=>{const on=x===v;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});return;}
-  const g=e.target.closest(".sp-nav button");
-  if(g){const w=g.closest(".sw");const t=[...w.querySelectorAll('[data-p="'+g.dataset.go+'"]')].find(x=>x.offsetParent);if(t)t.scrollIntoView({behavior:"smooth",block:"start"});return;}
-  const c=e.target.closest(".sp-card");
-  if(c){const txt=c.dataset.copy;try{navigator.clipboard.writeText(txt).catch(()=>{});}catch(x){}c.classList.add("ok");clearTimeout(c._t);c._t=setTimeout(()=>c.classList.remove("ok"),1200);}
-});
+document.addEventListener("click",e=>{const b=e.target.closest(".sxv");if(!b)return;const w=b.closest(".sw");w.dataset.view=b.dataset.v;w.querySelectorAll(".sxv").forEach(x=>x.classList.toggle("on",x===b));});
 
 /* ===== Đáp án Writing: trong chuỗi, phần {trong ngoặc nhọn} là đáp án (chữ đỏ) ===== */
 const wkMark=t=>String(t).split(/(\{[^}]*\})/).filter(x=>x!=="").map(x=>x[0]==="{"?`<span class="ans">${esc(x.slice(1,-1))}</span>`:esc(x)).join("");
@@ -200,23 +116,40 @@ function wkBlock(b){
 }
 function wkCard(u){
   const P=WPDF[u.n];
-  if(!P&&!WKEY[u.n]&&window.UNIT&&window.UNIT.lk_w) return `<div class="card" id="wlock"><h3>Đáp án Writing</h3><p class="desc">Đáp án và bài mẫu của phần Writing.</p>${lockBox("đáp án Writing")}</div>`;
-  if(P) return `<div class="card" id="wpdf"><div class="vh"><h3 style="margin:0">${esc(P.t||"Writing")}</h3>${P.pdf?`<a class="btn" href="${esc(P.pdf)}" target="_blank" rel="noopener" style="text-decoration:none">Tải PDF</a>`:""}</div>${P.d?`<p class="desc" style="margin:8px 0 0">${esc(P.d)}</p>`:""}${P.pages.map((p,i)=>`<img class="pg encimg" alt="${esc(P.t||"Writing")} – trang ${i+1}" data-enc="${esc(p)}">`).join("")}</div>`;
+  if(P) return `<div class="card" id="wpdf"><div class="vh"><h3 style="margin:0">${esc(P.t||"Writing")}</h3>${P.pdf?`<a class="btn" href="${esc(P.pdf)}" target="_blank" rel="noopener" style="text-decoration:none">Tải PDF</a>`:""}</div>${P.d?`<p class="desc" style="margin:8px 0 0">${esc(P.d)}</p>`:""}${P.pages.map((p,i)=>`<img class="pg" loading="lazy" alt="${esc(P.t||"Writing")} – trang ${i+1}" src="${esc(p)}">`).join("")}</div>`;
   const W=WKEY[u.n]; if(!W) return "";
-  return `<div class="card" id="wkey"><h3>Đáp án Writing</h3><p class="desc">Bấm vào từng bài để xem đáp án. Chữ màu đỏ là đáp án.</p>${W.map(t=>`<details class="wk"><summary>${esc(t.t)}</summary><div class="wkb">${t.prompt?`<div class="swq">${esc(t.prompt)}</div>`:""}${t.img?`<img class="wkimg encimg" data-enc="${esc(t.img)}" alt="${esc(t.alt||t.t)}">`:""}${(t.blocks||[]).map(wkBlock).join("")}</div></details>`).join("")}</div>`;
+  return `<div class="card" id="wkey"><h3>Đáp án Writing</h3><p class="desc">Bấm vào từng bài để xem đáp án. Chữ màu đỏ là đáp án.</p>${W.map(t=>`<details class="wk"><summary>${esc(t.t)}</summary><div class="wkb">${t.prompt?`<div class="swq">${esc(t.prompt)}</div>`:""}${t.img?`<img class="wkimg" src="${esc(t.img)}" alt="${esc(t.alt||t.t)}" loading="lazy">`:""}${(t.blocks||[]).map(wkBlock).join("")}</div></details>`).join("")}</div>`;
 }
 function renderUnit(n){
   const u = UNITS[n-1];
   $("main").innerHTML = `<div class="card"><h2>Unit ${u.n}: ${esc(u.name)}</h2>${tags(u)}</div>` +
     SECTIONS.map(s=>`<div class="card${s.mark?" mark":""}"><h3>${s.t}</h3><p class="desc">${s.d}</p>
-      ${s.groups?groupsHtml(u):""}${s.k==="writing"&&WRITING[u.n]?writingHtml(u):""}${s.player?playersHtml(u):""}${s.keys?keysHtml(u):""}<div class="list">${(s.groups||(s.k==="writing"&&WRITING[u.n]))?"":((ITEMS[u.n]||{})[s.k]||s.items).map((it,i)=>{const h=url(u.n,s.k,i,it.u);return `<span class="item">${itemHtml(it,h)}</span>`}).join("")}</div></div>`).join("") + sampleCard(u) + wkCard(u);
+      ${s.groups?groupsHtml(u):""}${s.k==="writing"&&WRITING[u.n]?writingHtml(u):""}${s.player?playersHtml(u):""}${s.keys?keysHtml(u):""}<div class="list">${(s.groups||(s.k==="writing"&&WRITING[u.n]))?"":((ITEMS[u.n]||{})[s.k]||s.items).map((it,i)=>{const h=url(u.n,s.k,s.li??i,it.u);return `<span class="item">${itemHtml(it,h)}</span>`}).join("")}</div></div>`).join("") + wkCard(u) + sampleCard(u);
 }
 let TEACHER=false, CUR=0;
+/* ===== Tab trong trang unit: mỗi lần chỉ hiện một nhóm nội dung ===== */
+const TABS=[["hoc","Bài học"],["nghe","Audio & đáp án"],["writing","Writing"]];
+const TABOF={coursebook:"hoc",vocab:"hoc",practice:"hoc",audio:"nghe",keys:"nghe",speaking:"speaking",writing:"writing"};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+function setTab(t){
+  if(!TABS.some(x=>x[0]===t)) t="hoc";
+  document.querySelectorAll("#main [data-tab]").forEach(c=>c.hidden=c.dataset.tab!==t);
+  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.t===t)));
+  store.set("tab"+CUR,t);
+}
+function initTabs(){
+  const cards=$("main").querySelectorAll(":scope > .card");
+  SECTIONS.forEach((s,i)=>cards[i+1].dataset.tab=TABOF[s.k]);
+  ["sample","wpdf","wkey"].forEach(id=>{if($(id))$(id).dataset.tab="writing";});
+  cards[0].insertAdjacentHTML("afterend",`<div class="tabs" role="group" aria-label="Nội dung của unit">${TABS.map(([k,l])=>`<button type="button" class="tab" data-t="${k}">${l}</button>`).join("")}</div>`);
+  setTab(location.hash.slice(1)||store.get("tab"+CUR));
+}
+document.addEventListener("click",e=>{const b=e.target.closest(".tab");if(!b)return;setTab(b.dataset.t);history.replaceState(null,"","#"+b.dataset.t);const bar=b.parentNode;if(bar.getBoundingClientRect().top<=8)$("main").querySelector(".tabs").nextElementSibling&&window.scrollTo({top:$("main").offsetTop+$("main").firstElementChild.offsetHeight});});
 function playersHtml(u){
   const T=TRANS[u.n]; if(!T) return `<p class="desc">Sắp cập nhật</p>`;
   return T.map(p=>`<div class="pl" data-id="${p.id}"><h4>${esc(p.title)}</h4>${p.drive?`<a class="btn" href="${esc(p.drive)}" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none">▶ Nghe audio trên Google Drive</a><audio hidden></audio>`:(p.audio?`<audio controls preload="metadata" src="${esc(p.audio)}" style="width:100%"></audio>`:`<p class="desc" style="margin:6px 0 0">Audio sẽ được cập nhật.</p><audio hidden></audio>`)}
-  ${(p.ev&&p.lines)?`<button class="evb" data-ev>Hiện vị trí đáp án</button>`:""}${(p.lk&&!p.lines)?lockBox("Transcript và vị trí đáp án"):(p.lines&&p.lines.length)?`<div class="tr">${p.lines.map((l,i)=>`<p class="ln" data-i="${i}">${l[0]?`<b>${l[0]}</b>`:""}<span>${lt(l[1],p.ev,i)}</span></p>`).join("")}</div>`:`<p class="desc" style="margin:8px 0 0">Transcript sẽ được cập nhật.</p>`}
-  ${TEACHER&&p.lines&&p.lines.length?`<div class="tt"><b>Chế độ canh thời gian</b><br>Nghe audio và bấm phím M (hoặc nút Đánh dấu) đúng lúc mỗi câu bắt đầu. Dòng viền nét đứt là dòng sẽ được đánh dấu tiếp theo.
+  ${p.ev?`<button class="evb" data-ev>Hiện vị trí đáp án</button>`:""}${p.lines.length?`<details class="trd"${TEACHER?" open":""}><summary>Xem transcript</summary><div class="tr">${p.lines.map((l,i)=>`<p class="ln" data-i="${i}">${l[0]?`<b>${l[0]}</b>`:""}<span>${lt(l[1],p.ev,i)}</span></p>`).join("")}</div></details>`:`<p class="desc" style="margin:8px 0 0">Transcript sẽ được cập nhật.</p>`}
+  ${TEACHER&&p.lines.length?`<div class="tt"><b>Chế độ canh thời gian</b><br>Nghe audio và bấm phím M (hoặc nút Đánh dấu) đúng lúc mỗi câu bắt đầu. Dòng viền nét đứt là dòng sẽ được đánh dấu tiếp theo.
   <div class="top" style="margin-top:10px"><button class="btn" data-a="mark">Đánh dấu (M)</button><button class="btn" data-a="undo">Hoàn tác</button><button class="btn" data-a="reset">Làm lại</button><button class="btn" data-a="out">Hiện mốc để gửi</button></div><textarea readonly></textarea></div>`:""}</div>`).join("");
 }
 function initPlayers(n){
@@ -247,12 +180,12 @@ function initPlayers(n){
       if(x==="out"){const o=box.querySelector("textarea");o.value=JSON.stringify({id:p.id,times:ts});o.select();}
     }));
     const eb=box.querySelector("[data-ev]");
-    if(eb) eb.addEventListener("click",()=>{const on=tr.classList.toggle("showev");eb.textContent=on?"Ẩn vị trí đáp án":"Hiện vị trí đáp án";});
+    if(eb) eb.addEventListener("click",()=>{const on=tr.classList.toggle("showev");if(on&&tr.parentNode.tagName==="DETAILS")tr.parentNode.open=true;eb.textContent=on?"Ẩn vị trí đáp án":"Hiện vị trí đáp án";});
     hl(true);
   });
 }
 function keysHtml(u){
-  const K=KEYS[u.n]; if(!K) return window.UNIT&&window.UNIT.lk_keys?lockBox("đáp án"):`<p class="desc">Sắp cập nhật</p>`;
+  const K=KEYS[u.n]; if(!K) return `<p class="desc">Sắp cập nhật</p>`;
   return K.map(k=>`<details class="key"><summary>${esc(k.t)}</summary>${k.note?`<p class="desc" style="margin:8px 0 0">${esc(k.note)}</p>`:""}<ol${k.s?` start="${k.s}"`:""} class="${k.a.some(x=>x.e)?"one ":""}${k.a.some(x=>x.q)?"lbl":""}">${k.a.map(x=>`<li>${x.q?`<span class="qn2">${esc(x.q)}</span>`:""}<b>${esc(x.m)}</b>${x.alt.length?` <span class="alt">/ ${esc(x.alt.join(" / "))}</span>`:""}${x.e?`<div class="alt ev2">${esc(x.e)}</div>`:""}</li>`).join("")}</ol></details>`).join("");
 }
 function lt(text,ev,i){
@@ -286,10 +219,15 @@ function groupsHtml(u){
 function show(n){
   n = Number(n)||0;
   document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-current", String(Number(b.dataset.u)===n)));
-  CUR=n; if(n){renderUnit(n);initPlayers(n);} else renderHome();
+  CUR=n; document.body.classList.toggle("unit",!!n);
+  if(n){renderUnit(n);initPlayers(n);initTabs();} else renderHome();
+  const on=document.querySelector('#nav button[aria-current="true"]'), nav=$("nav");
+  if(on) nav.scrollLeft=on.offsetLeft-nav.offsetLeft-12;
   window.scrollTo({top:0});
 }
 document.addEventListener("click",e=>{const b=e.target.closest("button[data-u]"); if(b){const n=Number(b.dataset.u)||0; if(n!==CUR) location.href=n?"unit"+n+".html":"index.html";}});
 show(window.UNIT?window.UNIT.n:0);
-if(window.UNIT&&window.UNIT.enc&&hasSub()){ lkRestore().then(async ok=>{ if(ok){ try{ await lkUnlockUnit(); lkAfter(); }catch(e){} } }); }
 if(/[?&]gv\b/.test(location.search))document.getElementById("footTm").hidden=false;
+
+/* Mỗi lần chỉ phát một audio */
+document.addEventListener("play",e=>document.querySelectorAll("audio").forEach(a=>{if(a!==e.target)a.pause();}),true);
