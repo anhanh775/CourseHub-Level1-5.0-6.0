@@ -89,11 +89,11 @@ function swHtml(w){
     <div class="sxmap">${w.paras.map(p=>`<section class="sxp"><div class="sxh">${esc(p.h)}</div>${swMap(p)}</section>`).join("")}</div>
     <div class="sxflow">${w.paras.map(p=>`<div class="swh">${esc(p.h)}</div><p class="swp">${p.s.map(s=>swParts(s.t)).join(" ")}</p>`).join("")}</div>
     ${w.tpl?`<details class="sxtpl"${w.fold?"":" open"}><summary>${esc(w.tplTitle||"Mẫu câu dễ dùng")}</summary><table class="swt"><tbody>${w.tpl.map(r=>`<tr><td><span class="tpl">${esc(r[0])}</span></td><td>${esc(r[1])}</td></tr>`).join("")}</tbody></table></details>`:""}</div>`;
-  return w.fold?`<details class="swd"><summary>${esc(w.question||w.type)}${w.tag?`<span class="swtag">${esc(w.tag)}</span>`:""}<small class="swtype">${esc(w.type)}</small></summary>${body}</details>`:body;
+  return w.fold?`<details class="swd"><summary>${w.no?`<span class="de">Đề ${w.no}</span>`:""}${esc(w.question||w.type)}${w.tag?`<span class="swtag">${esc(w.tag)}</span>`:""}<small class="swtype">${esc(w.type)}</small></summary>${body}</details>`:body;
 }
 function sampleCard(u){
   const S=SAMPLES[u.n];
-  return `<div class="card" id="sample"><h3>Sample Writing</h3><p class="desc">Bài viết mẫu kèm phân tích cấu trúc và mẫu câu để học theo.${S&&S.some(w=>w.fold)?" Bấm vào từng bài để xem.":""}</p>${S?S.map(w=>swHtml({...w,fold:true})).join(""):`<p class="desc">Sắp cập nhật</p>`}</div>`;
+  return `<div class="card" id="sample"><h3>Sample Writing</h3><p class="desc">Bài viết mẫu kèm phân tích cấu trúc và mẫu câu để học theo.${S&&S.some(w=>w.fold)?" Bấm vào từng bài để xem.":""}</p>${S?S.map((w,i)=>swHtml({...w,fold:true,no:i+1})).join(""):`<p class="desc">Sắp cập nhật</p>`}</div>`;
 }
 document.addEventListener("change",e=>{const i=e.target.closest("input[data-sw]");if(i)i.closest(".sw").classList.toggle("no"+i.dataset.sw,!i.checked);});
 document.addEventListener("click",e=>{const b=e.target.closest(".sxv");if(!b)return;const w=b.closest(".sw");w.dataset.view=b.dataset.v;w.querySelectorAll(".sxv").forEach(x=>x.classList.toggle("on",x===b));});
@@ -118,7 +118,7 @@ function wkCard(u){
   const P=WPDF[u.n];
   if(P) return `<div class="card" id="wpdf"><div class="vh"><h3 style="margin:0">${esc(P.t||"Writing")}</h3>${P.pdf?`<a class="btn" href="${esc(P.pdf)}" target="_blank" rel="noopener" style="text-decoration:none">Tải PDF</a>`:""}</div>${P.d?`<p class="desc" style="margin:8px 0 0">${esc(P.d)}</p>`:""}${P.pages.map((p,i)=>`<img class="pg" loading="lazy" alt="${esc(P.t||"Writing")} – trang ${i+1}" src="${esc(p)}">`).join("")}</div>`;
   const W=WKEY[u.n]; if(!W) return "";
-  return `<div class="card" id="wkey"><h3>Đáp án Writing</h3><p class="desc">Bấm vào từng bài để xem đáp án. Chữ màu đỏ là đáp án.</p>${W.map(t=>`<details class="wk"><summary>${esc(t.t)}</summary><div class="wkb">${t.prompt?`<div class="swq">${esc(t.prompt)}</div>`:""}${t.img?`<img class="wkimg" src="${esc(t.img)}" alt="${esc(t.alt||t.t)}" loading="lazy">`:""}${(t.blocks||[]).map(wkBlock).join("")}</div></details>`).join("")}</div>`;
+  return `<div class="card" id="wkey"><h3>Đáp án Writing</h3><p class="desc">Bấm vào từng bài để xem đáp án. Chữ màu đỏ là đáp án.</p>${W.map((t,i)=>`<details class="wk"><summary>${/^\s*Đề\s*\d/i.test(t.t)?"":`<span class="de">Đề ${i+1}</span>`}${esc(t.t)}</summary><div class="wkb">${t.prompt?`<div class="swq">${esc(t.prompt)}</div>`:""}${t.img?`<img class="wkimg" src="${esc(t.img)}" alt="${esc(t.alt||t.t)}" loading="lazy">`:""}${(t.blocks||[]).map(wkBlock).join("")}</div></details>`).join("")}</div>`;
 }
 function renderUnit(n){
   const u = UNITS[n-1];

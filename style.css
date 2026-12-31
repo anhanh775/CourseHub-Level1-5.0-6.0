@@ -187,3 +187,25 @@ body.unit .wkb .ans{font-weight:700;padding:1px 5px;border-radius:4px;background
   body.unit .sxt,body.unit .swp,body.unit .wkfill,body.unit .wkl li{font-size:16px}
 }
 .swtype{display:block;margin-top:4px;font-size:13px;font-weight:400;color:var(--muted)}
+
+/* ===== Writing nhiều màu, dễ nhìn cho học sinh ===== */
+#wkey{--c:#e8710a} #sample{--c:#7b4fd6}
+body.unit #wkey,body.unit #sample{border-top:8px solid var(--c)}
+body.unit #wkey h3,body.unit #sample h3{color:var(--c);font-size:22px}
+#wkey summary,#sample details.swd>summary{background:color-mix(in srgb,var(--c) 13%,var(--surface));border:2px solid color-mix(in srgb,var(--c) 45%,var(--surface))}
+.sxp,#wkey .wkh{--p:#1e7fd0}
+.sxp:nth-child(2){--p:#1f9d55} .sxp:nth-child(3){--p:#e8710a} .sxp:nth-child(4){--p:#c2418a}
+body.unit .sxp{background:color-mix(in srgb,var(--p) 9%,var(--surface));border:2px solid color-mix(in srgb,var(--p) 40%,var(--surface));border-radius:16px;padding:14px}
+body.unit .sxh{display:inline-block;background:var(--p);color:#fff;padding:4px 16px;border-radius:99px}
+body.unit #wkey .wkh{background:color-mix(in srgb,var(--p) 14%,var(--surface));border:0;border-left:8px solid var(--p);border-radius:10px;padding:10px 14px}
+body.unit #wkey .wkfill{color:#1f8a4c}
+@media (prefers-color-scheme:dark){body.unit .sxh{filter:brightness(.85)}body.unit #wkey .wkfill{color:#6fd49b}}
+
+/* Cùng một đoạn = cùng một tông màu, đậm nhạt theo vai trò câu */
+body.unit #sample .sxg{background:none;border:0;padding-left:0;padding-right:0}
+body.unit #sample .sxr{background:color-mix(in srgb,var(--p) 15%,var(--surface));border-color:var(--p)}
+body.unit #sample .sxr.sxsub{background:color-mix(in srgb,var(--p) 7%,var(--surface))}
+body.unit #sample .lb{background:var(--p);color:#fff}
+body.unit #sample .sxsub .lb{background:color-mix(in srgb,var(--p) 25%,var(--surface));color:var(--ink)}
+body.unit #sample .tpl{text-decoration-color:var(--p);border-bottom-color:var(--p)}
+.de{display:inline-block;margin-right:8px;padding:1px 12px;border-radius:99px;background:var(--c);color:#fff;font-size:13.5px;font-weight:700;white-space:nowrap}
